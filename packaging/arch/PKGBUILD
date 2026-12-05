@@ -1,7 +1,7 @@
 # Maintainer: Emma Anderson <workeandrs@gmail.com>
 pkgname=tabletop-git
 _pkgname=tabletop
-pkgver=r7.97c988b
+pkgver=r8.0e8ca56
 pkgrel=1
 pkgdesc='Run Android apps in tablet layout, in their own window on your Linux desktop'
 arch=('any')
