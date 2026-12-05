@@ -104,6 +104,30 @@ dp = px × 160 / dpi. To keep the 1280×800 dp layout at a scale `s`, use
 
 Resizing the window gives you more room in dp; the dpi stays the same.
 
+## Companion app
+
+scrcpy leaves little sign on the phone that an app is open on your computer. The optional
+companion app in [`companion/`](companion) fixes that: while tabletop has an app open, the
+phone shows an ongoing notification, e.g. *Maps is open on your computer*. On Android 16 and
+newer it's a Live Update, with a chip in the status bar and a card on the lock screen.
+
+tabletop starts the notification when it opens an app and clears it when the window closes.
+If the computer drops off without saying so, the companion sees scrcpy's virtual display go
+away and clears it anyway. It has no screen or launcher icon, and only adb can start it.
+
+Build and install it with the Android SDK (`ANDROID_HOME` or `companion/local.properties`
+must point to it). `installRelease` installs on every connected phone; set `ANDROID_SERIAL`
+to pick one:
+
+```sh
+cd companion
+./gradlew installRelease
+```
+
+That's all: tabletop grants it the notification permission the next time it runs. Without
+the companion, tabletop works as before. To turn off just the status bar chip, turn off
+**Live updates** in the app's notification settings.
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).

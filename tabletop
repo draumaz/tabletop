@@ -198,6 +198,26 @@ fi
 
 if_empty_exit "$PKG"
 
+# The companion app (companion/), if it's installed, shows a notification on
+# the phone while the app is open here. Without it, these do nothing. If
+# tabletop can't send the stop, the companion notices scrcpy's display close.
+COMPANION=xyz.draumaz.tabletop
+
+companion() {
+  adb -s "$DEVICE" shell "$1" >/dev/null 2>&1 || true
+}
+
+companion_stop() {
+  companion "am startservice -n $COMPANION/.MirrorService -a $COMPANION.STOP --es app $PKG"
+}
+
+# Android 13+ hides the notification until this is granted. It's granted here
+# so installing the app is all it takes.
+companion "pm grant $COMPANION android.permission.POST_NOTIFICATIONS; \
+  am start-foreground-service -n $COMPANION/.MirrorService -a $COMPANION.START --es app $PKG"
+trap companion_stop EXIT
+trap 'exit 130' INT HUP TERM
+
 scrcpy \
   -s "$DEVICE" \
   --new-display="$DISPLAY_SPEC" \
