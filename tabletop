@@ -214,7 +214,7 @@ companion_stop() {
 # Android 13+ hides the notification until this is granted. It's granted here
 # so installing the app is all it takes.
 companion "pm grant $COMPANION android.permission.POST_NOTIFICATIONS; \
-  am start-foreground-service -n $COMPANION/.MirrorService -a $COMPANION.START --es app $PKG"
+  am start-foreground-service -n $COMPANION/.MirrorService -a $COMPANION.START --es app $PKG --es host '$(uname -n)'"
 trap companion_stop EXIT
 trap 'exit 130' INT HUP TERM
 
