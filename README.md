@@ -108,7 +108,7 @@ Resizing the window gives you more room in dp; the dpi stays the same.
 
 scrcpy leaves little sign on the phone that an app is open on your computer. The optional
 companion app in [`companion/`](companion) fixes that: while tabletop has an app open, the
-phone shows an ongoing notification, e.g. *Maps is open on your computer*. On Android 16 and
+phone shows an ongoing notification, e.g. *Maps · On your computer*. On Android 16 and
 newer it's a Live Update, with a chip in the status bar and a card on the lock screen.
 
 tabletop starts the notification when it opens an app and clears it when the window closes.
