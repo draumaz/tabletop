@@ -199,8 +199,9 @@ fi
 if_empty_exit "$PKG"
 
 # The companion app (companion/), if it's installed, shows a notification on
-# the phone while the app is open here. Without it, these do nothing. If
-# tabletop can't send the stop, the companion notices scrcpy's display close.
+# the phone while the app is open here, with a button that ends this session.
+# Without it, these do nothing. If tabletop can't send the stop, the companion
+# notices scrcpy's display close.
 COMPANION=xyz.draumaz.tabletop
 
 companion() {
@@ -211,13 +212,32 @@ companion_stop() {
   companion "am startservice -n $COMPANION/.MirrorService -a $COMPANION.STOP --es app $PKG"
 }
 
+# Empty unless the companion is installed. Its notification's End session
+# button sets a flag the service reports over dumpsys, which the watch below
+# polls, so a tap ends the stream. The -c asks for the service's own dump.
+companion_dump() {
+  adb -s "$DEVICE" shell dumpsys activity -c services "$COMPANION" 2>/dev/null || true
+}
+
+if [ -n "$(adb -s "$DEVICE" shell pm path "$COMPANION" 2>/dev/null || true)" ]; then
+  COMPANION_INSTALLED=1
+else
+  COMPANION_INSTALLED=""
+fi
+
+companion_end_requested() {
+  [ -n "$COMPANION_INSTALLED" ] || return 1
+  companion_dump | grep -q 'endRequested=true'
+}
+
 # Android 13+ hides the notification until this is granted. It's granted here
 # so installing the app is all it takes.
 companion "pm grant $COMPANION android.permission.POST_NOTIFICATIONS; \
   am start-foreground-service -n $COMPANION/.MirrorService -a $COMPANION.START --es app $PKG --es host '$(uname -n)'"
-trap companion_stop EXIT
-trap 'exit 130' INT HUP TERM
 
+# scrcpy runs in the background while this watches for the End session
+# button. Each poll costs one adb command; when the button is tapped, or
+# scrcpy closes on its own, the loop exits and the companion gets the stop.
 scrcpy \
   -s "$DEVICE" \
   --new-display="$DISPLAY_SPEC" \
@@ -225,4 +245,21 @@ scrcpy \
   --keep-active \
   --no-vd-system-decorations \
   --start-app="$PKG" \
-  --window-title="$PKG"
+  --window-title="$PKG" &
+SCRCPY_PID=$!
+
+watch() {
+  exit 130
+}
+trap watch INT HUP TERM
+trap 'companion_stop; kill $SCRCPY_PID 2>/dev/null || true' EXIT
+
+while kill -0 "$SCRCPY_PID" 2>/dev/null; do
+  if companion_end_requested; then
+    kill "$SCRCPY_PID" 2>/dev/null || true
+    wait "$SCRCPY_PID" 2>/dev/null || true
+    exit 0
+  fi
+  sleep 1
+done
+wait "$SCRCPY_PID"

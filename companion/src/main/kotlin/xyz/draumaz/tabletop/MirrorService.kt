@@ -3,8 +3,10 @@ package xyz.draumaz.tabletop
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -16,6 +18,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import java.io.FileDescriptor
+import java.io.PrintWriter
 import kotlin.math.roundToInt
 
 /**
@@ -27,6 +31,10 @@ import kotlin.math.roundToInt
  * app is dropped when that display goes. So if tabletop never gets to send
  * the stop (the computer sleeps, the connection drops), the notification
  * still goes away with scrcpy.
+ *
+ * [ACTION_END] is the notification's End session button. It sets a flag that
+ * [dump] reports, which tabletop reads over adb to end its scrcpy window,
+ * and which then clears this service as usual.
  */
 class MirrorService : Service() {
 
@@ -37,6 +45,8 @@ class MirrorService : Service() {
     private val sessions = linkedMapOf<String, Session>()
     /** When the first app opened, for the notification's timer. */
     private val since = System.currentTimeMillis()
+    /** Set by the End session button, read by tabletop over dumpsys. */
+    private var endRequested = false
     private lateinit var displays: DisplayManager
 
     private val displayListener = object : DisplayManager.DisplayListener {
@@ -75,6 +85,9 @@ class MirrorService : Service() {
         when (intent?.action) {
             ACTION_START -> if (app != null) sessions[app] = Session(intent.getStringExtra(EXTRA_HOST))
             ACTION_STOP -> if (app != null) sessions.remove(app) else sessions.clear()
+            // Only flag it: the service must stay up for tabletop's dump to
+            // see, and ends when scrcpy's displays go or the stop arrives.
+            ACTION_END -> endRequested = true
         }
         if (sessions.isEmpty()) {
             finish()
@@ -92,6 +105,11 @@ class MirrorService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** What tabletop reads over adb to learn that End session was tapped. */
+    override fun dump(fd: FileDescriptor, pw: PrintWriter, args: Array<String>) {
+        pw.println("endRequested=$endRequested")
+    }
 
     /** Shows the sessions as they are now, or finishes if there are none. */
     private fun update() {
@@ -124,6 +142,23 @@ class MirrorService : Service() {
             .setUsesChronometer(true)
             .setWhen(since)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        // The service is the app's own, so it may call this DUMP-protected
+        // service even though other apps may not. The action is delivered to
+        // onStartCommand, which flags the end for tabletop to read. The flag,
+        // not this button, ends the session: the notification clears itself
+        // when scrcpy's display goes, so it can't be tapped twice meaningfully.
+        val end = Intent(ACTION_END).setPackage(packageName)
+            .setComponent(ComponentName(this, MirrorService::class.java))
+        builder.addAction(
+            Notification.Action.Builder(
+                Icon.createWithResource(this, R.drawable.ic_end),
+                "End session",
+                PendingIntent.getService(
+                    this, 0, end,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            ).build()
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             // Ask for a Live Update. Android shows it as one if the user allows.
             builder
@@ -173,6 +208,7 @@ class MirrorService : Service() {
     companion object {
         const val ACTION_START = "xyz.draumaz.tabletop.START"
         const val ACTION_STOP = "xyz.draumaz.tabletop.STOP"
+        const val ACTION_END = "xyz.draumaz.tabletop.END"
         const val EXTRA_APP = "app"
         /** The computer's hostname. */
         const val EXTRA_HOST = "host"
